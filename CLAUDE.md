@@ -6,12 +6,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **白い熊 防具** — a personal fork of [Aegis Authenticator](https://github.com/beemdevelopment/Aegis), a
 free, secure, open-source 2FA (TOTP/HOTP) app for Android. Written in Java (with some Kotlin tooling),
-targeting Android API 23–35.
+targeting Android API 23–36.
 
 This repository (`ShiroiKuma0/shiroikuma-hogu`) is a fork. We track upstream (`beemdevelopment/Aegis`)
-and layer a small set of customizations on top of it. The fork carries **no functional code patch** so
-far — it is a pure identity rebrand (applicationId + FileProvider authority + app label + signing + APK
-naming) so the user runs their own signed build that installs **side-by-side** with the official Aegis.
+and layer a small set of customizations on top of it: an identity rebrand (applicationId + FileProvider
+authority + app label + signing + APK naming), so that 白い熊’s own signed build installs
+**side-by-side** with the official Aegis, plus the 白い熊 防具 UI page (per-element fonts and colours),
+app-wide black-yellow theming, our launcher icon, category Export/Import and the 保存復元 automation
+contract (v2).
+
+**Sync, commit and release are the global skills “up”, “c” and “p”**, with this repository’s sheet
+`~/.claude/skills/up/repos/shiroikuma-hogu.md` (remotes, tracking, version, build, delivery,
+changelog, what must survive a sync). Our changelog is `CHANGELOG-shiroikuma.md`.
 
 ## Fork Workflow — READ THIS FIRST
 
@@ -22,7 +28,7 @@ customizations on top of upstream and rebuild as upstream releases new versions.
 
 - `origin` → `git@github.com:ShiroiKuma0/shiroikuma-hogu` — our fork (push here).
 - `upstream` → `https://github.com/beemdevelopment/Aegis.git` — the original (read-only, for rebasing).
-- **`master`** mirrors upstream's `master`. **Fast-forward only — we do not develop on it.**
+- **`master`** mirrors upstream: it is set to the upstream release tag we are based on. **We do not develop on it.**
 - **`custom`** is our development branch. **All our work lives here.** This is the default working branch.
 
 ### Our customizations (what makes this a fork)
@@ -46,25 +52,18 @@ in the manifest (`${fileProviderAuthority}` placeholder) and in code (`BuildConf
 
 ### Versioning & APK naming
 
-We base our version on upstream and add a fork increment (`BUILD_NUMBER`).
-
-- `VERSION_NAME` / `VERSION_CODE` in `gradle.properties` **track upstream** (currently `3.4.2` / `81`).
-- `BUILD_NUMBER` is **our** increment. It starts at `1` and bumps by `1` on every build. It is stored
-  in `gradle.properties` as a **raw integer** (`BUILD_NUMBER=18`); the padding below is applied only
-  where the version string is composed, so the auto-increment stays integer arithmetic.
-- **The counter is ALWAYS zero-padded to three digits in the version string** (`+018`, never `+18`) —
-  the family-wide `after-build` rule. It is not cosmetic: unpadded names sort `+100` before `+18`, so
-  a plain listing of `~/tmp` makes the wrong APK look like the newest one, and the error propagates
-  into release tags because `/publish-version` takes the tag verbatim from the APK filename.
-- Fork `versionName` = `"<VERSION_NAME>+<NNN>"` (e.g. `3.4.2+018`).
-- Fork `versionCode` = `VERSION_CODE * 10000 + BUILD_NUMBER` (e.g. `81 * 10000 + 18 = 810018`) —
-  numeric, so padding never touches it.
-- Output APK filename = `shiroikuma-hogu_<VERSION_NAME>+<NNN>_arm64-v8a.apk`
-  (e.g. `shiroikuma-hogu_3.4.2+018_arm64-v8a.apk`).
+- `VERSION_NAME` / `VERSION_CODE` in `gradle.properties` are **upstream's**, set from the release tag.
+- `BUILD_NUMBER` is **our** build counter (the NEXT build's), a raw integer in `gradle.properties`;
+  `buildRelease` raises it. It restarts at `0` (`+000`) on every new upstream version.
+- **The counter is ALWAYS zero-padded to three digits in the version string** (`+018`, never `+18`),
+  so names sort in build order.
+- Fork `versionName` = `"<VERSION_NAME>+<NNN>"`; output APK =
+  `~/tmp/shiroikuma-hogu_<VERSION_NAME>+<NNN>_arm64-v8a.apk`.
+- Fork `versionCode` = `FORK_VERSION_CODE` in `gradle.properties` — a plain number of our own (the NEXT
+  build's), raised by one with every build, never reset and not computed from anything.
 - **Tags already published stay as they are.** `3.4.2+13`, `3.4.2+14` and `3.4.2+17` predate the
-  padding and are never renamed or retagged; padded tags simply sort before them for a while.
+  padding and are never renamed or retagged.
 
-So the first build is `+001` (`810001`), the next build with changes is `+002` (`810002`), and so on.
 The `_arm64-v8a` suffix just names the deploy target — the APK has no native libs and is effectively
 universal.
 
@@ -77,39 +76,20 @@ must run with JDK 21:
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew buildRelease
 ```
 
-(`sdk.dir` lives in the gitignored `local.properties` → `/home/shiroikuma/android-sdk`.) See the
-**build-apk** skill for the full build-and-push procedure.
+(`sdk.dir` lives in the gitignored `local.properties` → `/home/shiroikuma/android-sdk`.)
 
 `buildRelease` (defined in `app/build.gradle`):
 1. builds `assembleRelease` (signed, via `keystore.properties`),
-2. copies the APK to `~/tmp/shiroikuma-hogu_<version>_arm64-v8a.apk`,
-3. **auto-increments `BUILD_NUMBER`** in `gradle.properties` for the next build.
+2. copies the APK to `~/tmp/shiroikuma-hogu_<version>_arm64-v8a.apk` — and fails rather than overwrite one,
+3. **raises `BUILD_NUMBER` and `FORK_VERSION_CODE`** in `gradle.properties` for the next build.
 
 Unlike the Fossify sibling forks, this fork has **no** patched-Commons / `mavenLocal` prerequisite — it
 builds straight from public Maven + jitpack, so there is nothing to pre-publish.
 
-### Rebasing onto a new upstream release
-
-When the user says a new upstream version is out, follow the **upstream-new-version** skill. In short:
-1. `git fetch upstream --tags`.
-2. Fast-forward `master` to the new upstream release tag.
-3. Rebase `custom` onto the new `master`, preserving every customization in the table above.
-4. Set `VERSION_NAME` / `VERSION_CODE` to the new upstream values and **reset `BUILD_NUMBER` to `1`**.
-5. Build the new `+1` version with `./gradlew buildRelease`; continue further changes as `+2`, `+3`, …
-
-### HARD RULES (do not violate)
-
-- **Never install APKs to the phone automatically.** After building, **ask** the user (via
-  `AskUserQuestion`). Only when they confirm, `adb push` the APK to `/sdcard/tmp/` (the user installs it
-  manually from there). Do **not** use `adb install`.
-- **Never commit or push on your own.** Develop and build, let the user test, and **only commit/push when
-  the user explicitly says "Push"**. Push goes to `origin` (`custom` branch). Because rebasing rewrites
-  `custom`, publishing it after an upstream bump is a force-push (`git push --force-with-lease`).
-
 ## Build Commands
 
 ```bash
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew buildRelease     # Our fork build: release → ~/tmp + bump BUILD_NUMBER (use this)
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew buildRelease     # Our fork build: release → ~/tmp + raise BUILD_NUMBER / FORK_VERSION_CODE (use this)
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew assembleRelease  # Build the signed release APK only
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew assembleDebug    # Debug APK (app id gets a .debug suffix, separate FileProvider authority)
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew test             # JVM unit tests (Robolectric)
@@ -141,7 +121,7 @@ Single Gradle module `:app`, package root `com.beemdevelopment.aegis` (unchanged
 ## Key Configuration Files
 
 - `gradle.properties` — fork app id/namespace (`APP_ID` / `APP_NAMESPACE`), `VERSION_NAME` /
-  `VERSION_CODE`, `BUILD_NUMBER`.
+  `VERSION_CODE` (upstream's), `BUILD_NUMBER`, `FORK_VERSION_CODE`.
 - `app/build.gradle` — Android config, fork version logic, FileProvider authority, signing config, and
   the `buildRelease` task. **This is where most of our customizations live.**
 - `keystore.properties` — signing config (gitignored; points to `~/.android-keystores/shiroikuma-hogu.jks`).
@@ -153,7 +133,3 @@ Single Gradle module `:app`, package root `com.beemdevelopment.aegis` (unchanged
   layer so it rebases cleanly onto new releases.
 - Prefer adding NEW files / minimal edits over rewriting upstream files, to reduce rebase conflicts.
 - Lint runs with `abortOnError true` and `checkDependencies true`; don't introduce new lint errors.
-
-## Commit convention — no Claude attribution
-
-Do **not** add any `Co-Authored-By: Claude …` trailer — nor a "🤖 Generated with Claude Code" / Anthropic-attribution line — to commit messages or PR bodies in this repo. 白い熊 does not want Claude attribution in the history; this **overrides** the harness's default to append such a trailer. End commit messages at the last line of the body. (The existing history was scrubbed of these trailers on 2026-06-08; the global rule lives in `~/.claude/CLAUDE.md`.)
