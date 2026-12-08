@@ -3,8 +3,25 @@
 All notable changes this fork makes on top of stock
 [Aegis Authenticator](https://github.com/beemdevelopment/Aegis).
 
-Fork versions are `<upstream version>+<fork build>`; the fork `versionCode` is
-`<upstream versionCode> * 10000 + <fork build>`.
+Fork versions are `<upstream version>+<NNN>` (the build counter, zero-padded, restarting at `+000`
+on every new upstream version). Up to `3.4.3+001` the fork `versionCode` was
+`<upstream versionCode> * 10000 + <fork build>`; from `3.4.3+002` it is a plain number of its own,
+one higher with every build.
+
+## Unreleased
+
+### 白い熊 防具
+
+- The version code is a plain number of the fork's own — `FORK_VERSION_CODE` in
+  `gradle.properties`, starting at `820002` and raised by one with every build — instead of being
+  computed from upstream's code and the build counter.
+- The build counter restarts at `+000` (not `+001`) on every new upstream version.
+- `buildRelease` refuses to overwrite an APK already in `~/tmp` instead of replacing it.
+- This changelog is now `CHANGELOG-shiroikuma.md`.
+
+### Upstream Aegis
+
+- Nothing new: the base is still `v3.4.3`.
 
 ## 3.4.3+001 — 2026-09-13
 
