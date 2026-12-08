@@ -43,7 +43,9 @@ keystore.properties
 crowdin.properties
 .crowdin/config.yml
 
-# Claude Code local/session files (the shared settings.json + skills ARE tracked)
+# Claude Code: nothing that steers a chat is tracked (permissions live in settings.local.json)
+.claude/settings.json
+.claude/skills/
 .claude/settings.local.json
 .claude/*.local.json
 .claude/*.*~
