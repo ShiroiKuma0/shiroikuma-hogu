@@ -24,7 +24,8 @@ def appId = project.property("APP_ID").toString()
 def fileProviderAuthority = "${appId}.fileprovider"
 def fileProviderAuthorityDebug = "${appId}.debug.fileprovider"
 
-// Fork version: track upstream's VERSION_NAME / VERSION_CODE and append our own BUILD_NUMBER.
+// Fork version: upstream's VERSION_NAME with our own BUILD_NUMBER appended; the version code is our
+// own plain FORK_VERSION_CODE (one higher with every build, never reset, never computed).
 //
 // The counter is ALWAYS zero-padded to three digits in the version string (+018, not +18) — the
 // family-wide after-build rule. It exists so that names sort in build order: a plain listing puts
@@ -36,7 +37,7 @@ def fileProviderAuthorityDebug = "${appId}.debug.fileprovider"
 // find-and-replace in gradle.properties keeps matching.
 def forkBuildNumber = project.property("BUILD_NUMBER").toString().toInteger()
 def forkVersionName = "${project.property("VERSION_NAME")}+${String.format('%03d', forkBuildNumber)}"
-def forkVersionCode = project.property("VERSION_CODE").toString().toInteger() * 10000 + forkBuildNumber
+def forkVersionCode = project.property("FORK_VERSION_CODE").toString().toInteger()
 
 // Release signing: read from keystore.properties (gitignored) first, then SIGNING_* env vars.
 def keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -279,9 +280,10 @@ dependencies {
 }
 
 // Fork build entry point: assemble the signed release APK, copy it to ~/tmp under our naming, and bump
-// BUILD_NUMBER so the next build is the next +N. See the build-apk skill for the full procedure.
+// BUILD_NUMBER and FORK_VERSION_CODE so the next build is the next +N with the next version code.
+// An APK already in ~/tmp under that name is never overwritten: the build fails instead.
 tasks.register('buildRelease') {
-    description 'Build the release APK, copy it to ~/tmp, and bump BUILD_NUMBER for next time.'
+    description 'Build the release APK, copy it to ~/tmp, and bump BUILD_NUMBER and FORK_VERSION_CODE for next time.'
     dependsOn 'assembleRelease'
     doLast {
         def apkName = "shiroikuma-hogu_${forkVersionName}_arm64-v8a.apk"
@@ -293,18 +295,20 @@ tasks.register('buildRelease') {
             throw new GradleException("No APK found in ${outputDir}")
         }
         def targetFile = new File(targetDir, apkName)
-        java.nio.file.Files.copy(apk.toPath(), targetFile.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        if (targetFile.exists()) {
+            throw new GradleException("${targetFile} already exists — a build never overwrites an older APK; raise BUILD_NUMBER")
+        }
+        java.nio.file.Files.copy(apk.toPath(), targetFile.toPath())
         println("\u001b[1;36m>>> ${targetFile.absolutePath}\u001b[0m")
         println("\u001b[1;36m>>> versionCode ${forkVersionCode}\u001b[0m")
 
-        // Auto-increment BUILD_NUMBER for the next build.
+        // Auto-increment BUILD_NUMBER and FORK_VERSION_CODE for the next build.
         def propsFile = rootProject.file("gradle.properties")
-        def currentBuildNumber = project.property("BUILD_NUMBER").toString().toInteger()
-        def nextBuildNumber = currentBuildNumber + 1
-        propsFile.text = propsFile.text.replace(
-                "BUILD_NUMBER=${currentBuildNumber}",
-                "BUILD_NUMBER=${nextBuildNumber}")
-        println("\u001b[1;36m>>> BUILD_NUMBER bumped to ${nextBuildNumber}\u001b[0m")
+        def nextBuildNumber = forkBuildNumber + 1
+        def nextVersionCode = forkVersionCode + 1
+        propsFile.text = propsFile.text
+                .replaceFirst("(?m)^BUILD_NUMBER=${forkBuildNumber}\$", "BUILD_NUMBER=${nextBuildNumber}")
+                .replaceFirst("(?m)^FORK_VERSION_CODE=${forkVersionCode}\$", "FORK_VERSION_CODE=${nextVersionCode}")
+        println("\u001b[1;36m>>> BUILD_NUMBER bumped to ${nextBuildNumber}, FORK_VERSION_CODE to ${nextVersionCode}\u001b[0m")
     }
 }
